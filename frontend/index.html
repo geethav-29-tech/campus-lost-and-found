@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sai University’s student lost and found. Browse, report, and recover belongings found around campus.">
+  <title>CampusFind | Lost & Found</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#browse">Skip to reports</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a href="/" class="brand" aria-label="CampusFind home">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <span>CampusFind<small>SAI UNIVERSITY</small></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a class="browse-link" href="#browse">Browse items</a>
+        <button class="plain" id="dashboard-button" type="button" hidden>My activity</button>
+        <button class="button nav-button" id="account-button" type="button">Sign in</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-content">
+        <div class="eyebrow"><span aria-hidden="true"></span>Campus lost &amp; found</div>
+        <h1 id="hero-title">Lost it?<br><em>Find it here.</em></h1>
+        <p>Search reports from around campus, or tell the community what you lost or found.</p>
+        <form class="hero-search" id="search-form" role="search">
+          <label class="sr-only" for="search">Search by item or location</label>
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="search" name="q" type="search" placeholder="Search by item or location" maxlength="100">
+          <button type="submit" aria-label="Search">↗</button>
+        </form>
+        <button class="button hero-report" data-report type="button">Report an item <span aria-hidden="true">↗</span></button>
+      </div>
+      <div class="hero-image" aria-hidden="true"></div>
+    </section>
+
+    <section id="browse" class="browse" aria-labelledby="browse-title">
+      <div class="section-head">
+        <div>
+          <h2 id="browse-title">Campus noticeboard</h2>
+          <p id="results-count" aria-live="polite">Loading reports…</p>
+        </div>
+        <div class="filters">
+          <div class="segments" role="group" aria-label="Report type">
+            <button type="button" data-type="" aria-pressed="true">All</button>
+            <button type="button" data-type="lost" aria-pressed="false">Lost</button>
+            <button type="button" data-type="found" aria-pressed="false">Found</button>
+          </div>
+          <label class="sr-only" for="category-filter">Category</label>
+          <select id="category-filter" aria-label="Filter by category">
+            <option value="">All categories</option>
+          </select>
+        </div>
+      </div>
+      <div id="reports" class="reports" aria-busy="true"></div>
+    </section>
+  </main>
+
+  <footer class="shell footer">
+    <span>CampusFind <span aria-hidden="true">·</span> Sai University</span>
+    <button class="plain" data-report type="button">Report an item <span aria-hidden="true">↗</span></button>
+  </footer>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <dialog id="modal" aria-labelledby="modal-title">
+    <div class="dialog-inner">
+      <div class="dialog-heading">
+        <h2 id="modal-title"></h2>
+        <button type="button" class="close" id="modal-close" aria-label="Close">×</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </dialog>
+
+  <template id="auth-template">
+    <form class="stack">
+      <label data-register>Name<input name="name" autocomplete="name" minlength="2" maxlength="80"></label>
+      <label>Email<input name="email" type="email" autocomplete="email" required maxlength="180"></label>
+      <label>Password<input name="password" type="password" required></label>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="button form-submit" type="submit"></button>
+      <button class="plain mode-switch" type="button"></button>
+    </form>
+  </template>
+  <template id="report-template">
+    <form class="stack">
+      <div class="field-row">
+        <label>Report type<select name="type"><option value="lost">Lost</option><option value="found">Found</option></select></label>
+        <label>Category<select name="category" required><option value="">Choose a category</option></select></label>
+      </div>
+      <label>Item name<input name="title" required minlength="3" maxlength="80" placeholder="e.g. Black headphones"></label>
+      <div class="field-row">
+        <label>Location<input name="location" required minlength="2" maxlength="100" placeholder="e.g. Library"></label>
+        <label>Date<input name="date" type="date" required></label>
+      </div>
+      <label>Description<textarea name="description" rows="3" required minlength="10" maxlength="700" placeholder="Describe where you saw it and how to recognise it."></textarea></label>
+      <label>Photo <small>Optional · JPG, PNG or WebP · up to 1 MB</small><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="muted help">Reports are public. Keep contact details and identifying information out of the description and photo.</p>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="button form-submit" type="submit">Publish report</button>
+    </form>
+  </template>
+</body>
+</html>
