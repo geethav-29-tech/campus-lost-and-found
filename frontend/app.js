@@ -6,6 +6,7 @@ const modal = query('#modal');
 const modalBody = query('#modal-body');
 const accountButton = query('#account-button');
 const dashboardButton = query('#dashboard-button');
+const adminButton = query('#admin-button');
 const reports = query('#reports');
 const search = query('#search');
 const categoryFilter = query('#category-filter');
@@ -75,6 +76,7 @@ function setSession(user) {
   session = user;
   accountButton.textContent = user ? 'Sign out' : 'Sign in';
   dashboardButton.hidden = !user;
+  adminButton.hidden = !user?.isAdmin;
 }
 
 function show(title, content) {
@@ -263,20 +265,20 @@ async function openDetails(id) {
   }
 }
 
-function activityReport(item, refresh) {
+function activityReport(item, refresh, route = '/items') {
   const box = element('article', '', 'activity-item');
   const title = element('h3');
   title.append(button(item.title, () => openDetails(item.id), 'plain'));
   box.append(title, badge(item.status));
   if (item.status === 'open') {
-    box.append(button('Mark as resolved', control => refresh(control.currentTarget, '/items/' + item.id + '/status', 'resolved')));
+    box.append(button('Mark as resolved', control => refresh(control.currentTarget, route + '/' + item.id + '/status', 'resolved')));
   }
   for (const claim of item.claims) {
     const row = element('div', '', 'claim');
     row.append(element('h4', claim.name), element('p', claim.message, 'detail-text'), badge(claim.status));
     if (claim.status === 'pending' && item.status === 'open') {
       const actions = element('div', '', 'claim-actions');
-      const url = '/items/' + item.id + '/claims/' + claim.id;
+      const url = route + '/' + item.id + '/claims/' + claim.id;
       for (const [label, status] of [['Accept claim', 'accepted'], ['Decline claim', 'declined']]) {
         actions.append(button(label, control => refresh(control.currentTarget, url, status)));
       }
@@ -285,6 +287,45 @@ function activityReport(item, refresh) {
     box.append(row);
   }
   return box;
+}
+
+async function openAdmin() {
+  const content = element('div', '', 'stack');
+  content.append(element('p', 'Loading.', 'muted'));
+  const version = show('Admin dashboard', content);
+  try {
+    const { stats, items } = await api('/admin/items');
+    if (!modal.open || version !== modalVersion) return;
+    const summary = element('dl', '', 'admin-stats');
+    for (const [label, count] of [
+      ['User reports', stats.reports], ['Open', stats.open], ['Resolved', stats.resolved],
+      ['Pending claims', stats.pendingClaims], ['Demo reports', stats.demoReports]
+    ]) {
+      const tile = element('div');
+      tile.append(element('dt', label), element('dd', String(count)));
+      summary.append(tile);
+    }
+    async function refresh(control, url, status) {
+      control.disabled = true;
+      try {
+        await api(url, { method: 'PATCH', body: { status } });
+        toast('Status updated.');
+        void loadReports();
+        if (modal.open && version === modalVersion) await openAdmin();
+      } catch (error) {
+        if (error.status === 401) setSession(null);
+        if (modal.open && version === modalVersion) content.prepend(element('p', error.message, 'form-error'));
+      } finally {
+        control.disabled = false;
+      }
+    }
+    content.replaceChildren(summary, element('h3', 'User reports'));
+    if (!items.length) content.append(element('p', 'No user reports yet.', 'muted'));
+    for (const item of items) content.append(activityReport(item, refresh, '/admin/items'));
+  } catch (error) {
+    if (error.status === 401) setSession(null);
+    content.replaceChildren(element('p', error.message, 'form-error'));
+  }
 }
 
 async function openActivity() {
@@ -321,6 +362,7 @@ async function openActivity() {
       box.append(title, badge(claim.status), element('p', claim.message, 'detail-text'));
       content.append(box);
     }
+    content.append(element('p', 'Account ID: ' + session.id, 'muted help'));
   } catch (error) {
     if (error.status === 401) setSession(null);
     content.replaceChildren(element('p', error.message, 'form-error'));
@@ -340,6 +382,7 @@ document.querySelectorAll('[data-type]').forEach(control => {
 });
 document.querySelectorAll('[data-report]').forEach(control => control.addEventListener('click', openReport));
 dashboardButton.addEventListener('click', openActivity);
+adminButton.addEventListener('click', openAdmin);
 query('#modal-close').addEventListener('click', () => modal.close());
 accountButton.addEventListener('click', async () => {
   if (!session) return openAuth();

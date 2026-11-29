@@ -104,6 +104,10 @@ dialog::backdrop { background: #32261fb3; }
 .activity-item .button { min-height: 36px; justify-self: start; font-size: .8rem; }
 .claim h4 { margin: 0; }
 .claim-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin: 0; }
+.admin-stats > div { background: var(--lavender); border-radius: 9px; padding: 8px 10px; }
+.admin-stats dt { color: var(--muted); font-size: .75rem; }
+.admin-stats dd { margin: 3px 0 0; font-size: 1.35rem; font-weight: 700; }
 @media (max-width: 880px) {
   .shell { width: calc(100% - 48px); }
 }
