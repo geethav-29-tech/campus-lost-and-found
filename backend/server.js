@@ -103,6 +103,7 @@ async function seed(store) {
 
 async function createApp({
   uri = process.env.MONGODB_URI, secret = process.env.JWT_SECRET, production = process.env.NODE_ENV === 'production',
+  adminUserId = process.env.ADMIN_USER_ID?.trim(),
   dataFile = process.env.CAMPUSFIND_DATA_FILE || path.join(root, 'data', 'campusfind.json')
 } = {}) {
   if (production && (!uri || !secret || secret.length < 32)) {
@@ -151,11 +152,20 @@ async function createApp({
     req.user = user;
     next();
   }
+  function isAdmin(user) {
+    return Boolean(adminUserId && user.id === adminUserId);
+  }
+  function requireAdmin(req, res, next) {
+    if (!isAdmin(req.user)) fail(403, 'Administrator access is required.');
+    next();
+  }
+  function profile(user) {
+    return { id: user.id, name: user.name, email: user.email, isAdmin: isAdmin(user) };
+  }
   function sendSession(req, res, user, status = 200) {
     const token = jwt.sign({}, secret, { subject: user.id, issuer: project, algorithm: 'HS256', expiresIn: sessionAge });
     res.cookie(sessionName, token, { ...cookie, maxAge: sessionAge * 1000 });
-    const profile = { name: user.name, email: user.email };
-    res.status(status).json(req.get('X-Client') === 'postman' ? { user: profile, token } : { user: profile });
+    res.status(status).json(req.get('X-Client') === 'postman' ? { user: profile(user), token } : { user: profile(user) });
   }
   function limitAuth(req, res, next) {
     const now = Date.now();
@@ -203,7 +213,7 @@ async function createApp({
     if (!valid || !user) fail(401, 'Email or password is incorrect.');
     sendSession(req, res, user);
   });
-  app.get('/api/auth/me', signedIn, (req, res) => res.json({ user: { name: req.user.name, email: req.user.email } }));
+  app.get('/api/auth/me', signedIn, (req, res) => res.json({ user: profile(req.user) }));
   app.post('/api/auth/logout', (req, res) => res.clearCookie(sessionName, cookie).sendStatus(204));
 
   app.get('/api/items', async (req, res) => {
@@ -243,13 +253,16 @@ async function createApp({
     await store.items.insertOne(item);
     res.status(201).json({ item: publicItem(item) });
   });
-  app.patch('/api/items/:id/status', signedIn, async (req, res) => {
-    const item = await itemOr404(req.params.id);
-    if (item.ownerId !== req.user.id) fail(403, 'Only the reporter can close this report.');
+  async function resolveReport(req, res, item) {
     if (req.body?.status !== 'resolved') fail(400, 'Use the resolved status to close a report.');
     if (item.status === 'resolved') return res.json({ item: publicItem(item) });
     const claims = item.claims.map(claim => claim.status === 'pending' ? { ...claim, status: 'declined' } : claim);
     res.json({ item: publicItem(await saveItem(item, { status: 'resolved', claims })) });
+  }
+  app.patch('/api/items/:id/status', signedIn, async (req, res) => {
+    const item = await itemOr404(req.params.id);
+    if (item.ownerId !== req.user.id) fail(403, 'Only the reporter can close this report.');
+    await resolveReport(req, res, item);
   });
   app.post('/api/items/:id/claims', signedIn, async (req, res) => {
     const item = await itemOr404(req.params.id);
@@ -264,9 +277,7 @@ async function createApp({
     await saveItem(item, { claims: [...item.claims, claim] });
     res.status(201).json({ claim: { id: claim.id, status: claim.status } });
   });
-  app.patch('/api/items/:id/claims/:claimId', signedIn, async (req, res) => {
-    const item = await itemOr404(req.params.id);
-    if (item.ownerId !== req.user.id) fail(403, 'Only the reporter can review claims.');
+  async function reviewClaim(req, res, item) {
     const status = req.body?.status;
     if (status !== 'accepted' && status !== 'declined') fail(400, 'Choose accepted or declined.');
     const claim = item.claims.find(candidate => candidate.id === req.params.claimId);
@@ -280,6 +291,37 @@ async function createApp({
     if (status === 'accepted') changes.status = 'resolved';
     await saveItem(item, changes);
     res.json({ claim: { id: claim.id, status } });
+  }
+  app.patch('/api/items/:id/claims/:claimId', signedIn, async (req, res) => {
+    const item = await itemOr404(req.params.id);
+    if (item.ownerId !== req.user.id) fail(403, 'Only the reporter can review claims.');
+    await reviewClaim(req, res, item);
+  });
+
+  app.get('/api/admin/items', signedIn, requireAdmin, async (req, res) => {
+    const all = await store.items.find({}, { photo: 0 });
+    const items = all.filter(item => !item.demo);
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    res.json({
+      stats: {
+        reports: items.length,
+        open: items.filter(item => item.status === 'open').length,
+        resolved: items.filter(item => item.status === 'resolved').length,
+        pendingClaims: items.reduce((count, item) => count + item.claims.filter(claim => claim.status === 'pending').length, 0),
+        demoReports: all.length - items.length
+      },
+      items: items.map(item => ({ ...publicItem(item), claims: item.claims.map(({ userId, ...claim }) => claim) }))
+    });
+  });
+  app.patch('/api/admin/items/:id/status', signedIn, requireAdmin, async (req, res) => {
+    const item = await itemOr404(req.params.id);
+    if (item.demo) fail(409, 'Demo reports cannot be moderated.');
+    await resolveReport(req, res, item);
+  });
+  app.patch('/api/admin/items/:id/claims/:claimId', signedIn, requireAdmin, async (req, res) => {
+    const item = await itemOr404(req.params.id);
+    if (item.demo) fail(409, 'Demo reports cannot be moderated.');
+    await reviewClaim(req, res, item);
   });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
